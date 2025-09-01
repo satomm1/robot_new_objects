@@ -8,6 +8,12 @@ Other git repos that are required include
 - a [ROS noetic image detection package](https://github.com/satomm1/image_detection_with_unknowns) for deploying on a mobile robot
 - a [repo](https://github.com/satomm1/gemini_api) that serves as the api for the LLM queries
 
+## Example of Semantics Use Case
+Below, find a video demonstrating a possible use case of LLM generated semantics using the "caution level." In the video, when a bucket is detected (caution level low), the robot only makes sure to route around the bucket. However, when a cone is detected (caution level medium), the mobile robot must find an entirely new route.
+
+https://github.com/user-attachments/assets/31ef2585-9d5e-41c2-a4f6-7483e7590bb7
+
+
 ## Installation (Linux)
 **Step 1**: Clone this repo
 ```
