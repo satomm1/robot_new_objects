@@ -1,0 +1,34 @@
+# Exemplar banks vs text (proposal methods 1, 4, 5). Run: python exemplars.py
+name: exemplars
+
+defaults:
+  manifest: output/dataset/manifest.csv
+  synonyms: config/synonyms.yaml
+  include_osod_known: false
+  junk_labels: [junk, ambiguous]
+  session_order: [cone, bucket]
+  embedding: {margin: 0.0, pad: true, flip: false, fp16: true}   # letterbox, as on the robot now
+  text: {template: "{}"}                                         # raw names, as on the robot
+  merge: {enabled: true, cos: 0.92}                              # clip_names.find_merge
+  exemplars:
+    n_max: 30            # per entry; evict the most redundant exemplar
+    k: 2                 # image score = mean of top-k cosines to the bank
+    novelty: null        # skip an exemplar whose max cosine to the bank is >= this
+    grow_from_accepts: false   # only LLM-labeled crops become exemplars
+  fused: {C: 1.0}
+  methods: [text, image, image_agree, fused]
+  grid:
+    text: [1.0, 2.5, 0.02]
+    tau: [0.0, 0.6, 0.7, 0.75, 0.8, 0.85]
+    delta: [0.0, 0.15, 0.005]
+    fused: [0.0, 1.0, 0.01]
+
+report:
+  max_err: [0.02, 0.05]
+  max_novel: 0.05        # static LOCO novel-accept cap for a valid operating point
+
+variants:
+  - name: clean
+    label_mode: clean
+  - name: noisy
+    label_mode: noisy

@@ -1,0 +1,240 @@
+diff --git a/scripts/detect_with_dist_osod.py b/scripts/detect_with_dist_osod.py
+index 01aefe5..7bffca7 100644
+--- a/scripts/detect_with_dist_osod.py
++++ b/scripts/detect_with_dist_osod.py
+@@ -23,6 +23,7 @@ import json
+ import math
+ import time
+ 
++from clip_names import find_merge
+ from detection_filters import (confident, drop_unknown_duplicates, heights_above_floor, line_of_sight_clear,
+                                stands_off_floor)
+ from detection_timing import PairStats, TurningGate
+@@ -42,6 +43,22 @@ LABEL_FONT_SCALE = 0.75
+ LABEL_THICKNESS = 2
+ LABEL_HEIGHT = cv2.getTextSize("Ag", cv2.FONT_HERSHEY_SIMPLEX, LABEL_FONT_SCALE, LABEL_THICKNESS)[0][1]
+ 
++def letterbox_square(img):
++    """Pad an HxWx3 crop with black to a centred square.
++
++    MobileCLIP's preprocessing resizes the short side to 256 and centre-crops, which cuts
++    the top and bottom off tall crops (cones, buckets). Padding first keeps the whole object;
++    on the logged crops it raised ratio-rule acceptance of repeat objects from 34 % to 51 %
++    with no wrong-class accepts (robot_new_objects/clip_eval).
++    """
++    h, w = img.shape[:2]
++    s = max(h, w)
++    canvas = np.zeros((s, s, img.shape[2]), dtype=img.dtype)
++    y0, x0 = (s - h) // 2, (s - w) // 2
++    canvas[y0:y0 + h, x0:x0 + w] = img
++    return canvas
++
++
+ def label_inside_box(y1):
+     """True if a label drawn above the box at y1 would be cut off by the top of the image."""
+     return y1 - 10 - LABEL_HEIGHT < 0
+@@ -202,6 +219,7 @@ class Detector:
+ 
+         # Initialize variables for storing object names and text features for the CLIP model
+         self.object_names = ["cone"]
++        self.name_aliases = {}  # LLM name -> object_names entry it was merged into (clip_names.find_merge)
+         self.text = None
+         self.text_features = None
+ 
+@@ -880,21 +898,35 @@ class Detector:
+         return estimated_depth
+ 
+     def labeled_callback(self, msg):
+-        # Update the object names and text features
+-        names_changed = False
++        # Update the object names and text features. There is no cap on the list (a full list
++        # blocked new classes), so synonyms must be merged instead: a second name for an entry
++        # ("traffic cone" next to "cone") makes the top-2 ratio ~1 and CLIP stops accepting.
+         for obj in msg.objects:
+-            if obj.class_name not in self.object_names and len(self.object_names) < 10:
+-                self.object_names.append(obj.class_name)
+-                names_changed = True
++            name = obj.class_name
++            if name not in self.object_names and name not in self.name_aliases:
++                j = find_merge(name, self.object_names, self._text_cosines(name))
++                if j is None:
++                    self.object_names.append(name)
++                    self.update_text_features()  # keep text_features aligned for the next name
++                else:
++                    self.name_aliases[name] = self.object_names[j]
++                    rospy.loginfo("CLIP list: '%s' merged into '%s'", name, self.object_names[j])
+ 
+             x_map = obj.pose.position.x
+             y_map = obj.pose.position.y
+             object_width = obj.width
+             # self.map.add_to_map(x_map, y_map, object_width)
+ 
+-        if names_changed:
+-            self.update_text_features()
+ 
++    def _text_cosines(self, name):
++        """Text cosine of ``name`` with each object_names entry, or None while CLIP is not loaded."""
++        if getattr(self, "clip_model", None) is None or self.text_features is None \
++                or self.text_features.shape[0] != len(self.object_names):
++            return None
++        with torch.no_grad(), torch.cuda.amp.autocast():
++            f = self.clip_model.encode_text(self.tokenizer([name]).to(self.device))
++            f /= f.norm(dim=-1, keepdim=True)
++        return (f @ self.text_features.T).float().cpu().numpy()[0]
+ 
+     def clip_classify(self, img):
+         
+@@ -904,8 +936,8 @@ class Detector:
+         #     # We require at least 2 clip names to classify
+         #     return "unknown"
+ 
+-        # # Preprocess the image
+-        # img = PILImage.fromarray(img)
++        # # Preprocess the image (letterbox first so centre-crop does not cut tall objects)
++        # img = PILImage.fromarray(letterbox_square(img))
+         # img = self.clip_preprocess(img).unsqueeze(0)
+ 
+         # # Encode the image
+diff --git a/setup.py b/setup.py
+index d6f2e8d..dcf43df 100644
+--- a/setup.py
++++ b/setup.py
+@@ -3,7 +3,7 @@ from distutils.core import setup
+ from catkin_pkg.python_setup import generate_distutils_setup
+ # fetch values from package.xml
+ setup_args = generate_distutils_setup(
+-packages=['detection_filters', 'detection_timing', 'mobileclip', 'object_ranging', 'observation_eval', 'people_tracking'],
++packages=['clip_names', 'detection_filters', 'detection_timing', 'mobileclip', 'object_ranging', 'observation_eval', 'people_tracking'],
+ package_dir={'': 'src'},
+ )
+ setup(**setup_args)
+\ No newline at end of file
+diff --git a/src/clip_names/__init__.py b/src/clip_names/__init__.py
+new file mode 100644
+index 0000000..4e2cd02
+--- /dev/null
++++ b/src/clip_names/__init__.py
+@@ -0,0 +1,70 @@
++"""Keep the CLIP class list free of synonyms.
++
++The CLIP stage accepts a crop when the top text score is well above the runner-up
++(ratio > 1.4). If the list holds two names for one thing (``cone`` and ``traffic cone``,
++``mat`` and ``mats``), the runner-up is a synonym of the top entry, the ratio sits near 1
++and nothing is accepted. On logged robot crops, letting ``traffic cone`` into the list
++dropped crops resolved without the LLM from 49 % to 6 % (robot_new_objects/clip_eval).
++
++:func:`find_merge` decides whether a name returned by the LLM is a new class or another name
++for an entry already in the list. It is deliberately conservative: a missed merge only
++lowers acceptance, while a wrong merge (``computer`` into ``computer monitor``) makes CLIP
++report the wrong class.
++
++1. Same name after normalization: case, ``_``/``-``, spaces, simple plurals
++   (``file_cabinet`` = ``file cabinet``, ``mats`` = ``mat``).
++2. A one-word name is the last word (head noun) of the other
++   (``traffic cone`` -> ``cone``, ``filing cabinet`` -> ``cabinet``,
++   ``computer monitor`` -> ``monitor``). ``cone stack`` stays apart from ``cone``.
++3. Optional: the MobileCLIP text cosine of the bare names is >= ``cos_threshold``.
++   Text cosine alone does not separate synonyms from related objects (``computer`` /
++   ``computer monitor`` 0.90 vs ``cabinet`` / ``filing cabinet`` 0.78), so the default 0.92
++   only catches near-identical spellings that rules 1-2 miss.
++
++ROS-free, no dependencies (``test/test_clip_names.py``). A copy lives in
++robot_new_objects/clip_eval/clip_names.py; keep the two identical.
++"""
++
++DEFAULT_COS_THRESHOLD = 0.92
++
++
++def normalize(name):
++    """Lower-case, ``_``/``-`` to spaces, collapse whitespace."""
++    return " ".join(name.lower().replace("_", " ").replace("-", " ").split())
++
++
++def singular(word):
++    """Crude English singular for list matching (``mats`` -> ``mat``, ``boxes`` -> ``box``)."""
++    if len(word) > 4 and word.endswith(("ches", "shes", "xes", "sses")):
++        return word[:-2]
++    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
++        return word[:-1]
++    return word
++
++
++def _key(name):
++    return tuple(singular(w) for w in normalize(name).split())
++
++
++def find_merge(new_name, names, text_cos=None, cos_threshold=DEFAULT_COS_THRESHOLD):
++    """Index of the entry in ``names`` that ``new_name`` is another name for, or None.
++
++    ``text_cos`` (optional) holds the text cosine of ``new_name`` with each entry of ``names``.
++    """
++    new = _key(new_name)
++    if not new:
++        return None
++    keys = [_key(n) for n in names]
++    for i, k in enumerate(keys):
++        if k == new:
++            return i
++    for i, k in enumerate(keys):
++        if not k:
++            continue
++        if (len(k) == 1 and new[-1] == k[0]) or (len(new) == 1 and k[-1] == new[0]):
++            return i
++    if text_cos is not None and len(names):
++        best = max(range(len(names)), key=lambda i: text_cos[i])
++        if text_cos[best] >= cos_threshold:
++            return best
++    return None
+diff --git a/test/test_clip_names.py b/test/test_clip_names.py
+new file mode 100644
+index 0000000..797464e
+--- /dev/null
++++ b/test/test_clip_names.py
+@@ -0,0 +1,47 @@
++"""Unit tests for clip_names (synonym merging for the CLIP class list)."""
++
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
++from clip_names import find_merge, normalize, singular  # noqa: E402
++
++LIST = ["cone", "bottle", "monitor", "cabinet", "mat", "computer", "recycle bin", "desk"]
++
++
++def test_normalize_and_singular():
++    assert normalize("  File_Cabinet ") == "file cabinet"
++    assert [singular(w) for w in ["mats", "boxes", "papers", "glass", "bus", "chassis"]] == \
++        ["mat", "box", "paper", "glass", "bus", "chassis"]
++
++
++def test_spelling_and_plural_variants_merge():
++    assert find_merge("mats", LIST) == LIST.index("mat")
++    assert find_merge("Cone", LIST) == LIST.index("cone")
++    assert find_merge("recycle_bins", LIST) == LIST.index("recycle bin")
++
++
++def test_head_noun_merges_into_one_word_entry():
++    assert find_merge("traffic cone", LIST) == LIST.index("cone")
++    assert find_merge("filing cabinet", LIST) == LIST.index("cabinet")
++    assert find_merge("water bottle", LIST) == LIST.index("bottle")
++    assert find_merge("computer monitor", LIST) == LIST.index("monitor")
++
++
++def test_one_word_name_merges_into_multiword_entry():
++    assert find_merge("cone", ["traffic cone", "bucket"]) == 0
++
++
++def test_related_objects_stay_apart():
++    for name in ["cone stack", "computer tower", "chair leg", "door", "table", "picture frame", "bucket"]:
++        assert find_merge(name, LIST) is None, name
++    # two multi-word names with the same head are not merged by the rules
++    assert find_merge("filing cabinet", ["file cabinet"]) is None
++
++
++def test_text_cosine_fallback():
++    cos = [0.2] * len(LIST)
++    cos[LIST.index("desk")] = 0.83  # desk / table: below the strict default
++    assert find_merge("table", LIST, cos) is None
++    assert find_merge("table", LIST, cos, cos_threshold=0.8) == LIST.index("desk")
++    assert find_merge("filing cabinet", ["file cabinet"], [0.974]) == 0

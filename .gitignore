@@ -3,3 +3,9 @@ data
 tools/display.png
 yolo11*.pt
 updated_data
+clip_eval/checkpoints/
+clip_eval/output/
+__pycache__/
+
+# secrets
+.env

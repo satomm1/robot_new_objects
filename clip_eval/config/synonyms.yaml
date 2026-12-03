@@ -1,0 +1,30 @@
+# Canonical class names for evaluation. Logged LLM names (lower-cased, "_" -> " ")
+# are mapped to the canonical key. Used to score correctness and to build the
+# canonical class list; the replay can still feed raw names to CLIP to reproduce
+# the robot's behaviour.
+canonical:
+  cone: [traffic cone]
+  cone stack: [mats, mat]
+  cabinet: [file cabinet, filing cabinet]
+  monitor: [computer monitor]
+  desk: [table]
+  bucket: []
+  bottle: [water bottle]
+  computer tower: [computer]
+  recycle bin: []
+  door: []
+  papers: []
+  picture: []
+  poster: []
+  bench: []
+  bag: []
+  robot: []
+  chair: [chair leg, chair base]
+  person: []
+  backpack: []
+
+# Classes the OSOD already detects (they reach CLIP only in this offline test).
+osod_known: [chair, person, backpack]
+
+# Not objects for this test (crop is background, a sliver, or unclear).
+drop: [wall, unknown, junk, ambiguous]

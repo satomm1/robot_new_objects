@@ -1,0 +1,220 @@
+# Visual check of every crop in output/dataset/sheets (648 crops, 2026-12-03).
+# Done by Claude from the contact sheets, not by a human; spot-check before
+# relying on it. Crops not listed keep the canonical form of their logged name.
+# "junk" = background / sliver / mostly wall; "ambiguous" = box spans two objects
+# or object unclear. Both are excluded from accuracy metrics but kept as
+# "should be forwarded" examples where noted in the replay.
+#
+# Notes:
+# - The red cylinder with a black cap on the desk is a water bottle; logs call it
+#   cabinet / box / bottle / fire extinguisher / traffic cone.
+# - Cone-session errors look like LLM box-color mix-ups (names shifted between
+#   boxes in the same frame).
+# - Bucket session: every saved box is labeled bucket, including benches,
+#   monitors, chairs, framed pictures, posters and a cone.
+overrides:
+  # sheet 00
+  1: bottle
+  3: cone
+  7: papers
+  14: cone stack
+  17: monitor
+  19: recycle bin
+  20: cone stack
+  24: monitor
+  25: cone stack
+  26: chair
+  29: cone
+  31: chair
+  33: computer tower
+  35: monitor
+  38: junk
+  39: computer tower
+  40: monitor
+  41: bottle
+  42: monitor
+  43: computer tower
+  44: recycle bin
+  # sheet 01
+  51: ambiguous
+  53: robot
+  55: robot
+  56: computer tower
+  58: door
+  63: door
+  64: bottle
+  68: recycle bin
+  69: cone
+  71: junk
+  72: cone
+  74: junk
+  75: cone
+  77: junk
+  78: cabinet
+  80: cone
+  82: cabinet
+  84: junk
+  85: cone
+  88: bottle
+  90: junk
+  91: recycle bin
+  92: cone
+  93: ambiguous
+  94: ambiguous
+  # sheet 02
+  96: ambiguous
+  97: ambiguous
+  98: ambiguous
+  99: ambiguous
+  100: ambiguous
+  136: ambiguous
+  # sheet 03
+  184: junk
+  187: junk
+  189: junk
+  # sheet 04
+  200: junk
+  204: junk
+  206: junk
+  210: junk
+  212: junk
+  213: junk
+  214: junk
+  216: junk
+  219: picture
+  221: picture
+  223: picture
+  # sheet 05
+  244: junk
+  245: computer tower
+  246: junk
+  247: monitor
+  248: desk
+  251: cone
+  255: cabinet
+  271: junk
+  276: junk
+  278: junk
+  279: monitor
+  281: cabinet
+  284: junk
+  287: cone
+  # sheet 06
+  289: monitor
+  298: desk
+  300: cabinet
+  301: monitor
+  302: bottle
+  305: desk
+  306: bottle
+  307: junk
+  310: junk
+  312: bottle
+  315: junk
+  317: junk
+  319: desk
+  320: bottle
+  322: junk
+  324: junk
+  325: desk
+  328: junk
+  329: junk
+  # sheet 07
+  341: bottle
+  350: bottle
+  354: bottle
+  360: cabinet
+  362: chair
+  363: cabinet
+  365: chair
+  367: bottle
+  369: cone
+  370: cabinet
+  371: cone
+  373: cabinet
+  374: cabinet
+  379: cone
+  381: desk
+  382: cabinet
+  # sheet 08
+  386: cabinet
+  389: chair
+  399: door
+  408: chair
+  410: cone
+  416: cabinet
+  418: cone
+  420: cabinet
+  422: backpack
+  425: cone
+  427: door
+  # sheet 09
+  439: person
+  441: bench
+  444: junk
+  446: bench
+  447: bench
+  448: bench
+  449: junk
+  450: junk
+  454: poster
+  456: chair
+  457: chair
+  458: monitor
+  459: chair
+  460: cabinet
+  461: cabinet
+  462: cabinet
+  463: chair
+  464: monitor
+  465: monitor
+  466: junk
+  468: bag
+  470: bag
+  471: junk
+  472: junk
+  473: chair
+  475: junk
+  476: recycle bin
+  477: recycle bin
+  478: monitor
+  479: cone
+  # sheet 10
+  481: cone
+  482: monitor
+  483: monitor
+  485: monitor
+  508: junk
+  510: junk
+  511: junk
+  514: junk
+  # sheet 11
+  528: junk
+  529: junk
+  530: junk
+  555: junk
+  565: picture
+  570: picture
+  573: picture
+  # sheet 12
+  576: picture
+  578: picture
+  579: picture
+  584: picture
+  586: picture
+  588: picture
+  590: picture
+  592: picture
+  594: picture
+  598: junk
+  608: junk
+  610: junk
+  614: poster
+  616: junk
+  618: poster
+  620: poster
+  # sheet 13
+  633: junk
+  635: junk
+  637: junk
+  646: junk

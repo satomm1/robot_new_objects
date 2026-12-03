@@ -1,0 +1,802 @@
+# Object names Gemini 1.5 Flash gave for unknown boxes in COCO train (data/train/gemini_labels_full),
+# normalized, >=20 occurrences, by frequency. Used as extra "previously seen" names in the scaling test.
+person
+car
+man
+woman
+chair
+kite
+table
+clothing
+building
+food
+tree
+umbrella
+motorcycle
+footwear
+laptop
+skateboard
+surfboard
+bus
+boat
+horse
+baseball player
+tennis racket
+boy
+dog
+bottle
+suitcase
+helmet
+hat
+plant
+girl
+bench
+pizza
+plate
+bicycle
+skis
+cat
+vehicle
+bag
+lamp
+train
+pillow
+sheep
+bird
+television
+elephant
+airplane
+couch
+sofa
+bed
+truck
+book
+cake
+tennis ball
+banana
+teddy bear
+wineglass
+cow
+armchair
+sign
+computer
+snowboard
+keyboard
+cell phone
+mouse
+picture frame
+bowl
+flying disc
+ski
+drink
+window
+picture
+vase
+baseball bat
+cup
+traffic light
+backpack
+refrigerator
+bike
+painting
+box
+flower
+tie
+donut
+jacket
+ball
+oven
+cabinetry
+giraffe
+clock
+ski poles
+sink
+cabinet
+glass
+house
+snowboarder
+toy
+people
+fruit
+beach umbrella
+remote
+mirror
+shelf
+sandwich
+string
+traffic sign
+hot dog
+batter
+bat
+flag
+player
+shirt
+glove
+speaker
+toddler
+toilet
+parasol
+wine glass
+mug
+monitor
+catcher
+umpire
+sports equipment
+knife
+counter
+tennis player
+palm tree
+cart
+pants
+pot
+fork
+fireplace
+microwave
+furniture
+wine bottle
+curtain
+cabinets
+towel
+glasses
+sunglasses
+mobile phone
+jeans
+door
+suit
+orange
+camera
+baby
+stuffed animal
+boots
+baseball glove
+coffee table
+candle
+blanket
+handbag
+beach chair
+vegetable
+flowerpot
+desk
+bread
+cupcake
+spoon
+nightstand
+hair
+fire hydrant
+container
+ottoman
+dress
+hand
+motorbike
+baseball
+toothbrush
+doughnut
+houseplant
+basket
+rug
+cattle
+sculpture
+pole
+bookshelf
+apple
+wii remote
+sports uniform
+coffee cup
+telephone
+bookcase
+ski pole
+van
+jar
+computer monitor
+trash can
+child
+skier
+tent
+curtains
+faucet
+mountain
+light
+poster
+pastry
+stool
+kitchen utensil
+shorts
+computer keyboard
+books
+pen
+street light
+scissors
+foot
+wine
+salad
+stop sign
+trees
+cellular telephone
+flowers
+kettle
+countertop
+racket
+zebra
+pitcher
+printer
+bouquet
+pan
+goggles
+fan
+luggage
+beer
+kitchen
+cellphone
+ski boots
+coffee maker
+shoes
+bananas
+balloon
+animal
+fence
+bucket
+traffic cone
+soccer ball
+cooking pot
+ceiling fan
+bathtub
+motor scooter
+necklace
+paddle
+firetruck
+pigeon
+rose
+soap dispenser
+shelves
+computer mouse
+broccoli
+frisbee
+carrot
+face
+seat
+juice
+chandelier
+ski lift
+crowd
+paper
+toaster
+guitar
+can
+wheel
+notebook
+poles
+table lamp
+apples
+dishwasher
+cooktop
+water
+plastic bag
+wires
+tower
+headphones
+parking meter
+electronic device
+billboard
+clock tower
+christmas tree
+remote control
+condiment
+stove
+sun hat
+police officer
+cutting board
+tomato
+image
+soap
+sailboat
+bicycle helmet
+background
+wall
+stereo
+coat
+snow
+sunhat
+island
+street sign
+text
+water bottle
+tennis court
+scarf
+watch
+skyscraper
+rider
+kitchen appliance
+floor lamp
+ship
+game controller
+blender
+groom
+bridge
+bride
+ramp
+ocean
+tram
+oranges
+human
+goose
+napkin
+tray
+grass
+wallet
+teddy
+motorcycles
+head
+soda can
+microphone
+kitchen cabinets
+cushion
+cookware
+barrel
+baked goods
+vegetation
+scooter
+headwear
+beach
+range hood
+crane
+bush
+rocking chair
+jersey
+computer speaker
+cheese
+piano
+adult
+ipod
+hamburger
+dresser
+cyclist
+entertainment center
+toilet paper
+pottery
+life vest
+french fries
+tableware
+screen
+chef
+teapot
+ski boot
+food truck
+doughnuts
+gas stove
+rock
+case
+stairs
+taxi
+pineapple
+frying pan
+tv
+birdcage
+usb
+kayak
+chest of drawers
+baseball umpire
+banner
+goat
+folding chair
+marker
+donuts
+room
+purse
+mousepad
+mixing bowl
+trousers
+socks
+tablecloth
+pickup truck
+meat
+kitchen cabinet
+windsurfing
+watermelon
+tool
+salt shaker
+duck
+hairbrush
+belt
+toys
+tablet
+carpet
+baby stroller
+shower
+water buffalo
+strawberry
+mat
+longboard
+lemon
+lamppost
+chips
+wooden chair
+wok
+television stand
+necktie
+tulip
+tomatoes
+street
+radiator
+bedding
+tow truck
+tissue box
+shoe
+pastries
+fruits
+doll
+uniform
+cooler
+boot
+air conditioner
+wedding cake
+kitchen counter
+gift
+cd
+tissue
+lipstick
+cookie
+cooker
+chicken
+pens
+bin
+heater
+game
+end table
+baseball fan
+iphone
+wardrobe
+tennis net
+saucer
+plants
+map
+bathroom
+sausage
+headband
+bow tie
+baseball cap
+office chair
+coffee
+tire
+skirt
+kitchen island
+gloves
+egg
+dessert
+lighthouse
+game console
+fries
+dining table
+shower curtain
+newspaper
+musical instrument
+muffin
+horse carriage
+highchair
+cooking utensil
+grill
+pickle
+lampshade
+candy
+toast
+knee pad
+headphone
+wave
+phone
+wii
+windsurfer
+storage
+scoreboard
+ring
+parrot
+light post
+group
+fashion accessory
+winebottle
+recliner
+police motorcycle
+ladder
+dvd player
+wooden cabinet
+urinal
+swimsuit
+picnic table
+earrings
+bar stool
+potato
+pizza box
+lettuce
+grapes
+fountain
+carriage
+canoe
+bedspread
+alarm clock
+tv stand
+skater
+sauce
+cardboard box
+apron
+drum
+mango
+wheelchair
+pie
+object
+milk
+lantern
+kite surfer
+cucumber
+microwave oven
+招牌
+vanity
+produce
+keys
+gazebo
+decoration
+cupboard
+calculator
+avocado
+hair dryer
+surfer
+wood
+ski jacket
+mixer
+key
+cookies
+chaise lounge
+cable
+cabbage
+alpaca
+washing machine
+candles
+drawer
+tripod
+suitcases
+stroller
+sock
+river
+pier
+machine
+figurine
+chopsticks
+brown bear
+auto rickshaw
+sunflower
+swan
+spice
+snack
+shelving
+radio
+power supply
+peach
+pancake
+ketchup
+fish
+elbow pad
+crate
+beer glass
+baseball helmet
+advertisement
+speakers
+swimming pool
+sky
+ski suit
+lime
+fire extinguisher
+eyeglasses
+cloth
+chest
+baby carriage
+floor
+tablet computer
+sandal
+saddle
+pumpkin
+lake
+high chair
+gerbera
+device
+chairlift
+butter
+store
+placemat
+sweatshirt
+projector
+medical equipment
+bicycle wheel
+bed frame
+file cabinet
+wooden cabinets
+wetsuit
+tractor
+shrubbery
+sea
+pug
+leg
+ice cream
+flower arrangement
+church
+chocolate
+black bear
+wristband
+wood burning stove
+trailer
+road
+police car
+penguin
+mask
+kitchen utensils
+closet
+chef hat
+bear
+computer tower
+calendar
+wreath
+webcam
+tapestry
+sweater
+student
+orchid
+onion
+hotdog
+horse drawn carriage
+ground
+garden
+forest
+fire
+crib
+bracelet
+beer can
+wine bottles
+stapler
+ski pants
+shadow
+salt
+rope
+polar bear
+pepper
+pelican
+pda
+olives
+hot dogs
+food processor
+folder
+eggs
+decor
+dahlia
+cylinder
+cups
+calf
+bus stop
+bookshelves
+big ben
+side table
+creamer
+wall decoration
+utensil
+trashcan
+squash
+spatula
+snowshoes
+skiier
+potted plant
+kite string
+jet ski
+footstool
+earphone
+cupcakes
+computer screen
+card
+candlestick
+bull
+barn
+bagel
+pictures
+yarn
+worker
+wiimote
+whiteboard
+weapon
+toothpaste
+tank top
+succulent
+statue
+photograph
+lighter
+hedge
+graffiti
+garbage truck
+environment
+coffee machine
+carrots
+buildings
+appliance
+wine rack
+walking stick
+vending machine
+thermos
+shrub
+puppy
+playground
+party hat
+papers
+paper bag
+mushroom
+menu
+light fixture
+leggings
+human body
+firefighter
+disc golf basket
+city
+cactus
+baking sheet
+tap
+vest
+telephone booth
+spectator
+snowmobile
+pickup
+parachute
+paper towel
+owl
+outdoor
+legs
+hydrant
+houseboat
+guest
+green beans
+globe
+fish tank
+fedora
+excavator
+corn
+coconut
+cauliflower
+cabin
+booth
+beanbag
+battery
+usb flash drive
+landscape
+hand dryer
+yogurt
+tulips
+towels
+raft
+protest sign
+ox
+lid
+indian sweets
+hair drier
+goal
+field
+eye glasses
+dish
+colander
+cocktail
+chocolate cake
+button
+ambulance
+trash
+shop
+bath mat
+artwork
+christmas stocking
+spice rack
+soup
+shrimp
+sandwiches
+rice
+rail
+rabbit
+pilot
+path
+motor
+market
+jump
+helicopter
+drinking glass
+beard
+towel rack
+palm trees
+fruit bowl

@@ -1,0 +1,60 @@
+# Baseline error analysis for the CLIP stage (proposal Sec. 6.2).
+name: baseline
+
+defaults:
+  manifest: output/dataset/manifest.csv
+  synonyms: config/synonyms.yaml
+  include_osod_known: false        # chair/person/backpack never reach CLIP on the robot
+  junk_labels: [junk, ambiguous]   # dropped crops scored as "should be forwarded"
+  min_entries: 2                   # robot needs >= 2 names before CLIP classifies
+  embedding: {margin: 0.0, pad: false, flip: false, fp16: true}
+  text: {template: "{}", list_mode: aliases}
+  rule: {name: ratio, threshold: 1.4, distinct_groups: false}
+  online:
+    session_order: [cone, bucket]
+    seed: []
+    cap: 10                        # robot stops adding names after 10
+    merge: {enabled: false, cos: 0.92}   # clip_names.find_merge before adding an LLM name
+  sweep:                           # numpy arange(start, stop, step) per rule
+    ratio: [1.0, 2.5, 0.01]
+    margin: [0.0, 15.0, 0.1]
+  scaling:
+    enabled: false
+    names_file: config/extra_names.txt
+    sizes: [0, 5, 10, 20, 50, 100, 200, 400]
+    repeats: 5
+    synonym_cos: 0.85
+    seed: 0
+
+variants:
+  # Exactly what the robot code does: raw LLM names as text, ratio > 1.4, list capped at 10.
+  - name: robot_code
+  # Paper Sec. 3.3: "a photo of a {object}" template.
+  - name: paper_template
+    text: {template: "a photo of a {}."}
+  # Same, but one canonical name per class (synonyms merged) and no list cap.
+  - name: paper_canonical
+    text: {template: "a photo of a {}.", list_mode: canonical}
+    online: {cap: 1000000}
+    scaling: {enabled: true}
+  # Proposal method 2: logit margin instead of ratio (threshold is a placeholder; see sweep).
+  - name: margin_canonical
+    text: {template: "a photo of a {}.", list_mode: canonical}
+    rule: {name: margin, threshold: 2.0}
+    online: {cap: 1000000}
+  # Same as paper_canonical, but letterbox the crop to a square instead of center-cropping
+  # (MobileCLIP preprocessing cuts the top/bottom off tall crops such as cones and buckets).
+  - name: paper_canonical_pad
+    text: {template: "a photo of a {}.", list_mode: canonical}
+    embedding: {pad: true}
+    online: {cap: 1000000}
+    scaling: {enabled: true}
+  # robot_code after the robot-side fix: same raw names and "{}" text, but letterboxed
+  # crops and no 10-name cap (mattbot_image_detection detect_with_dist_osod.py).
+  - name: robot_code_pad_nocap
+    embedding: {pad: true}
+    online: {cap: 1000000}
+  # + synonym merging before a name enters the list (clip_names.find_merge), as on the robot now.
+  - name: robot_code_pad_nocap_merge
+    embedding: {pad: true}
+    online: {cap: 1000000, merge: {enabled: true}}
