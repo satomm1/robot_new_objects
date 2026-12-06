@@ -1,0 +1,79 @@
+# COCO benchmark of the exemplar CLIP stage vs class-list size. Run: python coco_bench.py
+name: coco_bench
+annotations: coco/2017/annotations/instances_train2017.json
+images: coco/2017/images/train2017
+min_side: 48          # px; drop small boxes (robot crops are large)
+n_pool: 100           # exemplar candidates per class (one image half)
+n_test: 50            # test crops per class (the other image half)
+split_seed: 0
+pad: true             # letterbox, as on the robot
+template: "{}"        # raw class names as text, as on the robot
+
+seeds: 5              # random held-out set and class order per seed
+n_novel: 10           # held-out classes (should be left unknown)
+n_known: [10, 40, 70] # nested known-class lists
+k: 2                  # image score = mean of the top-k exemplar cosines
+
+# Distractor bank: generic object crops that are not COCO classes (rules with d_delta use it).
+distractors:
+  labels: data/train/gemini_labels_full   # Gemini boxes on the same train2017 images (YOLO format)
+  min_per_name: 10       # names with fewer large boxes are skipped
+  per_name: 20           # crops per name
+  max_iou_coco: 0.5      # drop boxes that overlap a COCO ground-truth box
+  text_cos: 0.85         # drop names whose text is this close to a COCO class name
+  max_centroid_cos: 0.8  # drop names whose mean crop embedding is this close to a COCO class's
+
+# Bank conditions: exemplars per class, fraction replaced by crops of the class's confuser (most
+# similar-looking other class; simulated systematic LLM mislabels), cleaning (false | mad |
+# text_rank). sweep: also compute trade-off curves (slower).
+conditions:
+  - {name: ex1, n_ex: 1, noise: 0.0, clean: false}
+  - {name: ex5, n_ex: 5, noise: 0.0, clean: false}
+  - {name: ex30, n_ex: 30, noise: 0.0, clean: false, sweep: true}
+  - {name: ex100, n_ex: 100, noise: 0.0, clean: false, sweep: true}
+  - {name: ex100_mad, n_ex: 100, noise: 0.0, clean: mad, sweep: true}
+  - {name: ex100_text, n_ex: 100, noise: 0.0, clean: text_rank, sweep: true}
+  - {name: ex100_noise20, n_ex: 100, noise: 0.2, clean: false, sweep: true}
+  - {name: ex100_noise20_mad, n_ex: 100, noise: 0.2, clean: mad, sweep: true}
+  - {name: ex100_noise20_text, n_ex: 100, noise: 0.2, clean: text_rank, sweep: true}
+  - {name: ex100_text1, n_ex: 100, noise: 0.0, clean: text_rank, rank: 1, sweep: true}
+  - {name: ex100_noise20_text1, n_ex: 100, noise: 0.2, clean: text_rank, rank: 1, sweep: true}
+  - {name: ex100_vocab1, n_ex: 100, noise: 0.0, clean: text_vocab, rank: 1, sweep: true}
+  - {name: ex100_noise20_vocab1, n_ex: 100, noise: 0.2, clean: text_vocab, rank: 1, sweep: true}
+cleaning:
+  c: 2.0          # mad: drop exemplars > c robust std below the bank's median leave-one-out score
+  min_size: 5     # mad: leave smaller banks alone
+  rank: 3         # text_rank / text_vocab: own name must be among the exemplar's top-`rank` text
+                  # matches (a condition can override it with its own "rank")
+  vocab: {file: config/extra_names.txt, synonym_cos: 0.85}   # text_vocab: generic names added to
+                  # the comparison (entries that are the class itself are removed)
+
+# Rules compared; fixed parameters chosen on the robot replay (clean labels), not tuned on COCO.
+rules:
+  global: {method: image_agree, params: {tau: 0.8, delta: 0.075}}
+  per_class:                      # tau_c = clip(quantile_q(leave-one-out scores), lo, hi)
+    method: image_agree_pc
+    params: {q: 0.05, lo: 0.6, hi: 0.95, tau: 0.8, delta: 0.075}
+  per_class_d:
+    method: image_agree_pc
+    params: {q: 0.05, lo: 0.6, hi: 0.95, tau: 0.8, delta: 0.075, d_delta: 0.0}
+  learned:                        # chosen approach: logistic accept rule on the per-class tau scores
+    method: learned               # (no distractor bank), trained per list from exemplars only
+    params: {q: 0.05, lo: 0.6, hi: 0.95, tau: 0.8, held_out_rate: 0.03, distractors: false}
+                                  # threshold accepts 3% of training examples whose class was removed
+
+# Trade-off curves for conditions with sweep: true: values to sweep per rule (key_range = numpy arange).
+sweep:
+  global: {tau_range: [0.5, 0.951, 0.025]}
+  per_class: {q: [0.05, 0.25], lo: [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8]}
+  per_class_d: {q: [0.05, 0.25], lo: [0.45, 0.55, 0.65, 0.75], d_delta: [-0.05, -0.025, 0.0, 0.025, 0.05]}
+  learned: {thr_range: [0.02, 0.99, 0.01]}
+
+report:
+  min_novel_unknown: [0.95, 0.9]  # matched comparison: best known-correct at this held-out rate
+
+plots:
+  main_cond: ex100               # coco_vs_classes.png: all rules at this condition
+  main_rule: learned             # coco_noise_cleaning.png
+  noise_conds: [ex100, ex100_mad, ex100_text, ex100_noise20, ex100_noise20_mad, ex100_noise20_text]
+  tradeoff: [[ex30, global], [ex100, per_class_d], [ex100_noise20, per_class_d], [ex100_noise20_text, per_class_d], [ex100_vocab1, learned]]

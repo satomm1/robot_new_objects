@@ -6,6 +6,13 @@ labeled with that name. A crop is scored against both, and a rule decides accept
   text         the robot's rule: ratio of the top-2 text scores > thr (paper Eq. 2)
   image        best image score > tau and margin to the next entry > delta
   image_agree  as image, and the text top-1 must be the same entry
+  *_pc         per-class tau: each entry's threshold is a quantile q of its own exemplars'
+               leave-one-out scores, clipped to [lo, hi] (see class_tau)
+  distractors  optional for the image rules (params "d_delta"): a fixed bank of generic object
+               crops; the best entry must also beat the bank's score by d_delta, so an object
+               that looks more like "something else" than like any known class is forwarded.
+               Methods ending in _d use it. In the replay a distractor name stops counting
+               once a list entry matches it (Memory._mask_distractors).
   fused        logistic regression on image + text features -> P(top entry is right) > thr,
                trained on the other session (2-fold by session, so no frame leakage)
 
@@ -31,6 +38,7 @@ import numpy as np
 import yaml
 
 import clip_model
+from clip_names import find_merge
 from replay import (HERE, build_entries, deep_update, load_manifest, load_synonyms, merge_target, norm,
                     oracle_name, write_csv)
 from rules import ratio_stat
@@ -55,8 +63,20 @@ class Memory:
         self.merge = cfg["merge"]
         ex = cfg["exemplars"]
         self.n_max, self.k, self.novelty = ex["n_max"], ex["k"], ex.get("novelty")
-        self.names, self.canon, self.banks = [], [], []
+        self.names, self.canon, self.banks, self.loo = [], [], [], []
         self.T = np.zeros((0, EMB_DIM), np.float32)
+        self.D = None
+        if cfg.get("distractors"):
+            dc = cfg["distractors"]
+            bank = np.load(os.path.join(HERE, dc["bank"]))
+            self.D, rows = bank["emb"], bank["names"]
+            self.d_names = sorted(set(rows))
+            self.d_row = np.array([self.d_names.index(n) for n in rows])  # name index of each bank row
+            mean = np.stack([self.D[self.d_row == i].mean(0) for i in range(len(self.d_names))])
+            self.d_mean = mean / np.linalg.norm(mean, axis=1, keepdims=True)
+            self.d_text = model.encode_text(self.d_names)
+            self.d_text_cos, self.d_mean_cos = dc["mask_text_cos"], dc["mask_mean_cos"]
+            self.d_active = np.ones(len(self.d_names), bool)
 
     def add_name(self, name, canonical):
         """Entry index for an LLM name: an existing entry (same name or merged) or a new one."""
@@ -68,7 +88,12 @@ class Memory:
         self.names.append(name)
         self.canon.append(canonical)
         self.banks.append(np.zeros((0, EMB_DIM), np.float32))
+        self.loo.append(np.zeros(0, np.float32))
         self.T = self.model.encode_text([self.template.format(n) for n in self.names])
+        if self.D is not None:  # distractor names that are this class by name
+            cos = self.d_text @ self.model.encode_text([name])[0]
+            self._mask_distractors([find_merge(d, [name]) is not None or c >= self.d_text_cos
+                                    for d, c in zip(self.d_names, cos)])
         return len(self.names) - 1
 
     def add_exemplar(self, j, x):
@@ -81,6 +106,21 @@ class Memory:
             np.fill_diagonal(S, -1)
             b = np.delete(b, S.max(1).argmax(), axis=0)
         self.banks[j] = b
+        self.loo[j] = loo_scores(b, self.k)
+        if self.D is not None:  # distractor names whose crops look like this class
+            m = b.mean(0)
+            self._mask_distractors(self.d_mean @ (m / np.linalg.norm(m)) >= self.d_mean_cos)
+
+    def _mask_distractors(self, hit):
+        self.d_active &= ~np.asarray(hit, bool)
+
+    def distractor_score(self, x):
+        """Image score of x against the still-active distractor crops (None without a bank)."""
+        if self.D is None:
+            return None
+        c = self.D[self.d_active[self.d_row]] @ x
+        k = min(self.k, len(c))
+        return float(np.partition(c, -k)[-k:].mean()) if k else NO_IMG
 
     def scores(self, x):
         """Text cosines t and image scores a (mean of the top-k exemplar cosines) per entry."""
@@ -92,10 +132,32 @@ class Memory:
         return self.T @ x, a
 
 
+def loo_scores(bank, k):
+    """Leave-one-out image score of each exemplar against the rest of its bank, computed like a
+    test crop's score (mean of the top-k cosines). Empty for banks with < 2 exemplars."""
+    if len(bank) < 2:
+        return np.zeros(0, np.float32)
+    S = bank @ bank.T
+    np.fill_diagonal(S, -np.inf)
+    k = min(k, len(bank) - 1)
+    return np.partition(S, -k, axis=1)[:, -k:].mean(1)
+
+
+def class_tau(loo, p):
+    """Per-class image threshold: quantile q of the class's leave-one-out scores, clipped to
+    [lo, hi]. A class whose own exemplars look alike gets a high bar, a varied class a lower
+    one. Falls back to the global p["tau"] while the bank has < 2 exemplars."""
+    if loo is None or not len(loo):
+        return p["tau"]
+    return float(np.clip(np.quantile(loo, p["q"]), p["lo"], p["hi"]))
+
+
 # ----------------------------------------------------------------------------- decision
-def features(t, a):
+def features(t, a, loo=None, d=None):
     """Everything the rules need for one crop. ``pred`` is the entry the crop would get:
-    the image top-1 once any entry has exemplars, else the text top-1."""
+    the image top-1 once any entry has exemplars, else the text top-1. ``loo`` (per-entry
+    leave-one-out scores) is only needed for the per-class rules, ``d`` (image score against
+    the distractor bank) only for rules with "d_delta"."""
     text_top, phi = ratio_stat(t)
     f = dict(n=len(t), text_top=int(text_top), phi=float(min(phi, PHI_CLIP)), n_img=int((a > NO_IMG).sum()),
              img_top=-1, a1=0.0, a_margin=0.0)
@@ -107,6 +169,8 @@ def features(t, a):
     rest = np.delete(t, f["pred"])
     f["t_margin"] = float(100 * (t[f["pred"]] - rest.max())) if len(rest) else 0.0  # text support for pred
     f["agree"] = int(f["img_top"] == f["text_top"])
+    f["loo_top"] = loo[f["img_top"]] if loo is not None and f["n_img"] else None
+    f["d"] = d
     return f
 
 
@@ -129,17 +193,28 @@ def decide(f, method, p):
         return f["prob"] > p["thr"], f["pred"]
     if f["n_img"] < 2:  # image rules need a runner-up bank
         return False, f["pred"]
-    ok = f["a1"] > p["tau"] and f["a_margin"] > p["delta"]
-    if method == "image_agree":
+    tau = class_tau(f["loo_top"], p) if "_pc" in method else p["tau"]
+    ok = f["a1"] > tau and f["a_margin"] > p["delta"]
+    if "d_delta" in p:  # must also beat the distractor bank
+        ok = ok and f["a1"] - f["d"] > p["d_delta"]
+    if method.startswith("image_agree"):
         ok = ok and f["agree"] == 1
     return ok, f["img_top"]
 
 
 def param_grid(method, g):
-    """Sweep points: numpy arange specs for thr/delta, a list for tau."""
+    """Sweep points: numpy arange specs for thr/delta, lists for tau and the per-class q/lo."""
     if method in ("text", "fused"):
         return [dict(thr=round(float(t), 4)) for t in np.arange(*g[method])]
-    return [dict(tau=float(tau), delta=round(float(d), 4)) for tau in g["tau"] for d in np.arange(*g["delta"])]
+    if "_pc" in method:
+        pc = g["per_class"]
+        pts = [dict(q=float(q), lo=float(lo), hi=float(pc["hi"]), tau=float(pc["fallback_tau"]), delta=float(d))
+               for q in pc["q"] for lo in pc["lo"] for d in pc["delta"]]
+    else:
+        pts = [dict(tau=float(tau), delta=round(float(d), 4)) for tau in g["tau"] for d in np.arange(*g["delta"])]
+    if method.endswith("_d"):
+        pts = [dict(p, d_delta=float(dd)) for p in pts for dd in g["d_delta"]]
+    return pts
 
 
 # ----------------------------------------------------------------------------- online replay
@@ -200,7 +275,7 @@ def online(frames, emb_of, model, cfg, labels, method=None, params=None, lrs=Non
             st["junk"] += r["dropped"]
             accept = False
             if mem.names:
-                f = features(*mem.scores(x))
+                f = features(*mem.scores(x), mem.loo, mem.distractor_score(x))
                 if collect:
                     if f["n"] >= 2:
                         y = not r["dropped"] and mem.canon[f["pred"]] == r["verified"]
@@ -277,7 +352,8 @@ def loco_features(objects, emb_of, model, cfg, canon_names, pool, lrs):
             mem.add_exemplar(mem.add_name(canon_names[r["verified"]], r["verified"]), emb_of[r["crop_id"]])
         for r in objects:
             if r["verified"] == c:
-                f = features(*mem.scores(emb_of[r["crop_id"]]))
+                x = emb_of[r["crop_id"]]
+                f = features(*mem.scores(x), mem.loo, mem.distractor_score(x))
                 f.update(cls=c, prob=fused_prob(lrs, r["session"], f) if lrs else 0.0)
                 out.append(f)
     return out

@@ -26,6 +26,7 @@ python clip_eval/replay.py             # config/baseline.yaml -> clip_eval/outpu
 | `rules.py` | Decision rules: ratio (paper Eq. 2) and logit margin. |
 | `replay.py` | Static, leave-one-class-out (LOCO), junk, online and scaling tests; threshold sweeps; plots. |
 | `exemplars.py` | Exemplar banks (image, image+text agreement, fused logistic regression) vs text in the online replay, with clean or real (noisy) LLM labels; static LOCO novel test; end-to-end label error. |
+| `coco_bench.py` | COCO benchmark of the exemplar rules (global or per-class τ, with or without a distractor bank of generic objects) vs number of known classes and exemplars per class, with held-out classes as unknown objects. |
 | `clip_names.py` | Synonym merging for the class list; identical copy of the robot's `src/clip_names`. |
 
 ## Protocols
@@ -122,6 +123,182 @@ Plots: `exemplar_curves.png` (resolved vs errors among accepted, Pareto front pe
 6. **The fused model is not better than the plain image rule here.** It is trained on one session and tested on the other, with very different classes, and learns mostly a1 and a_margin. More sessions may change this.
 
 **Caveats:** frames within a session are highly correlated, so seeing the same object again is easy; the 2-session data is cone-heavy; there are no Jetson timings yet. Scoring 17 banks of ≤ 30 exemplars is about 500 dot products of size 512 per crop, negligible next to the image encoder.
+
+## COCO benchmark: class-list size (run `coco_bench_20261203-173148`, `coco_bench.py`, `config/coco_bench.yaml`)
+
+Tests the exemplar approach only (the text-ratio rule is not used), on public data with trusted labels.
+
+- **Crops:** COCO train2017 ground-truth boxes (non-crowd, short side ≥ 48 px), letterboxed, with raw class names as text.
+- **No overlap:** images are split in half. Exemplars (30 per class) and distractors come from one half, test crops (50 per class) from the other.
+- **Classes:** per seed, 10 random classes are held out and should be left unknown. The known list grows as nested random subsets of the other 70: 10 → 40 → 70.
+- **Repeats:** 5 seeds, mean ± std.
+- **Fixed parameters** come from the robot replay; sweeps give the trade-off curves.
+
+COCO asks for category-level recognition (a different chair in a different photo), which is harder than re-identifying the same object on the robot.
+
+Rules (all `image_agree`, i.e. image match plus text agreement):
+
+- **global:** one image threshold, τ 0.8, δ 0.075.
+- **per_class:** each class's threshold is a low quantile of its own exemplars' leave-one-out scores, clipped to [0.6, 0.95] (`class_tau`; q 0.05). A varied class (chairs) gets a lower bar than a uniform one.
+- **_d:** additionally the best class must beat a **distractor bank** of generic objects (d_delta 0).
+  - The bank holds 202 Gemini-labeled names, 3,332 crops (lamp, curtain, shelf, rug, ...), from the exemplar image half.
+  - Boxes overlapping a COCO object are dropped, and so are names close to any COCO class by name, text cosine ≥ 0.85, or mean image embedding ≥ 0.8. Held-out classes therefore never appear in the bank, so this is a conservative estimate.
+
+**Why known objects are rejected (global, 70 classes).** The image top match is the right class for 77% of known crops, but only 25% are accepted. 24% are right but fail only τ; δ alone blocks 4% and the text check alone 0.1%. The "a photo of a" template makes no difference.
+
+**At the fixed parameters, 30 exemplars/class**
+
+| Rule | Known classes | Correct class | Wrong class | Left unknown | Held-out: correctly left unknown |
+|---|---|---|---|---|---|
+| global | 10 / 40 / 70 | 29.0 / 26.9 / 25.2% | 0.1 / 0.2 / 0.3% | 71 / 73 / 75% | 99.8 / 98.4 / 97.3% |
+| per_class | 10 / 40 / 70 | 67.6 / 55.0 / 47.1% | 0.5 / 1.1 / 1.1% | 32 / 44 / 52% | 91.8 / 87.7 / 86.6% |
+| per_class_d | 10 / 40 / 70 | 63.0 / 53.6 / 46.3% | 0.5 / 0.9 / 1.0% | 37 / 45 / 53% | 96.8 / 90.5 / 90.3% |
+
+**Matched comparison.** Best correct-class rate of each rule's sweep while leaving at least the given share of held-out crops unknown. Wrong class is ≤ 1% everywhere.
+
+| Held-out left unknown | Known classes | global | per_class | global_d | per_class_d |
+|---|---|---|---|---|---|
+| ≥ 95% | 10 | 61.1% | 58.8% | 64.6% | 64.2% |
+| ≥ 95% | 40 | 38.9% | 44.1% | 38.8% | **48.0%** |
+| ≥ 95% | 70 | 30.8% | 34.0% | 34.9% | 34.8% |
+| ≥ 90% | 10 | 67.2% | 68.7% | **70.4%** | 68.2% |
+| ≥ 90% | 40 | 51.5% | 49.1% | 53.6% | **54.4%** |
+| ≥ 90% | 70 | 42.2% | 42.7% | 45.8% | **46.7%** |
+
+Exemplar count (global rule, correct class at 10 / 40 / 70 classes):
+
+| Exemplars/class | Correct class |
+|---|---|
+| 1 | 8.5 / 8.5 / 6.5% |
+| 5 | 15.1 / 14.1 / 13.0% |
+| 30 | 29.0 / 26.9 / 25.2% |
+
+Figures: `coco_vs_classes.png` (outcomes vs known classes, all rules), `coco_vs_exemplars.png`, `coco_tradeoff.png` (Pareto curves per class count).
+
+**Findings**
+
+1. **Wrong-class answers stay rare as the list grows.** They are at most about 1% for every rule and class count. When unsure, the stage leaves the object unknown (sends it to the LLM).
+2. **More classes cost acceptance and novel rejection, gradually.** For example, global τ at 95% held-out rejection goes 61% → 39% → 31% correct from 10 to 70 classes.
+3. **Per-class τ mostly moves the operating point.** At the robot settings it nearly doubles correct answers (25% → 47% at 70 classes), but lets more held-out objects through (97% → 87% left unknown). At a matched held-out rate the gain is 0 to 5 points.
+4. **The distractor bank helps a little, most clearly together with per-class τ.** per_class_d is the best or near-best rule at a matched rate, 3 to 9 points above global. At the fixed parameters it recovers held-out rejection (87% → 90%, 92% → 97%) for about 1 point of correct answers. This is with held-out classes deliberately absent from the bank.
+5. **Exemplar count matters most:** correct answers roughly double from 1 to 5 and again from 5 to 30 exemplars, with no rise in wrong answers.
+6. **The ceiling is the image embedding.** At 70 classes the image top match is right for only 77% of known crops, so no threshold rule can exceed that. Larger banks or a stronger image model (e.g. DINOv2) are the next levers.
+
+**Robot replay check** (`exemplars_distractors_20261203-173646`). The distractor bank adapts as classes are learned: a distractor name stops counting once a list entry matches it by name or text cosine ≥ 0.85, or its mean crop embedding is ≥ 0.8 from an entry's mean exemplar.
+
+| Rule (clean labels) | Resolved at ≤ 2% error | LOCO novel accept | Resolved at ≤ 5% error |
+|---|---|---|---|
+| image_agree | 71.8% | 5.0% | 72.4% |
+| image_agree_pc | 73.1% | 3.0% | 73.1% |
+| image_agree_d | 71.8% | 5.0% | 75.2% |
+| image_agree_pc_d | 73.1% | 3.0% | 74.8% |
+
+With noisy labels all four give 59 to 67% at ≤ 5%. On the robot, per-class τ is a small gain and the distractor bank is neutral: the robot mostly re-sees the same objects, and few genuinely novel ones need catching.
+
+## COCO: bigger banks, label noise and bank cleaning (runs `coco_bench_20261203-181702`, `coco_cleaning_20261203-183304`)
+
+Same benchmark as above, on a new crop set with up to 100 exemplar candidates per class (hair drier 50, toaster 56). It has the same 50 test crops per class and 5 seeds.
+
+- **Label noise:** 20% of each class's exemplars are replaced by crops of its **confuser**, the most similar-looking other class by mean embedding (cat ↔ dog, bus → truck, fork → spoon, bench → chair). This simulates systematic LLM mislabels such as the robot's bench repeatedly called "bucket".
+  - A first version drew mislabels uniformly from all other classes. That spread each held-out class over many banks, which acted like an extra distractor bank and made noise look harmless, so it was replaced.
+- **Cleaning** (applied before the per-class τ is computed):
+  - `mad`: drop exemplars whose leave-one-out score is > 2 robust std below the bank median.
+  - `text_rank`: keep an exemplar only if its own class name is among its top-r text matches over the known names.
+  - `text_vocab`: as `text_rank`, but compared against the known names plus the 800 generic names in `config/extra_names.txt` (minus entries that are the class itself).
+
+Results are the best correct-class rate at matched held-out rejection, for 10 / 40 / 70 known classes. "—" means no swept setting reached that rejection.
+
+| Bank (100 exemplars) | Global τ, ≥ 95% | Per-class τ + distractors, ≥ 95% | Per-class τ + distractors, ≥ 90% |
+|---|---|---|---|
+| clean labels | 63 / 40 / 31% | 67 / 42 / 37% | 71 / 53 / 42% |
+| clean + text top-1 (known names) | 66 / 43 / 34% | 70 / 45 / — | 74 / 51 / 45% |
+| clean + text top-1 (known + vocabulary) | 66 / 40 / 33% | 67 / 46 / **41%** | 67 / **58 / 52%** |
+| 20% mislabels | 48 / 14 / 9% | 48 / — / — | 64 / — / — |
+| mislabels + MAD | 48 / 13 / 9% | 47 / — / — | 62 / — / 20% |
+| mislabels + text top-3 (known names) | 49 / 15 / 10% | 49 / — / — | 66 / — / — |
+| mislabels + text top-1 (known names) | 53 / 20 / 19% | 53 / — / — | 72 / — / — |
+| mislabels + text top-1 (known + vocabulary) | 65 / 39 / 32% | 67 / 45 / **41%** | 67 / 58 / 51% |
+
+Wrong-class answers are ≤ 1% everywhere, except with the vocabulary check (1–2%).
+
+**Findings**
+
+1. **More than 30 exemplars helps little.** From 30 to 100, the matched correct-class rate changes by -2 to +2 points. At the fixed robot thresholds, global τ gains about 6 points because more exemplars raise the top-2 score.
+2. **Systematic mislabels are very damaging.** At ≥ 95% rejection with 70 classes, correct answers fall from 31% to 9%. Two things cause it:
+   - a held-out class is often a known class's confuser, so its crops get accepted from that bank;
+   - two known classes whose banks overlap lose their margin.
+
+   Wrong-class answers stay near 0 only because the margin rule then rejects almost everything.
+3. **MAD cleaning does not help.** Systematic mislabels form their own tight cluster, so they are not outliers. The top-3 text check is too loose: a cat crop in the dog bank still has "dog" in its top 3.
+4. **Text top-1 against known names plus a generic vocabulary fixes it.** With 20% mislabels it recovers the clean-label performance (41% vs 37% at ≥ 95%, 70 classes). It also improves clean banks, by removing odd or ambiguous ground-truth crops: 42% → 52% at ≥ 90%, 70 classes.
+   - Costs: banks shrink to about 47 to 58 of 100 exemplars, and wrong answers rise to 1 to 2%.
+   - Caveat: the generic vocabulary contains COCO words (e.g. "dog"), so it can name held-out classes. That is realistic for a robot, whose vocabulary would also hold common words, but it is easier than a vocabulary that never covers the unknown objects.
+   - Without the vocabulary (known names only), top-1 recovers only part of the loss.
+5. **Recommended bank policy:** keep an exemplar only if its own name is its top text match among known names plus a generic vocabulary; use per-class τ and the distractor bank; 30 to 100 exemplars per class.
+
+## COCO: learned accept rule — final approach (runs `coco_fast_*_20261204-*`, `coco_learned_rates_20261204-112915`, `coco_no_distractors_20261205-113803`)
+
+All runs here use clean labels and the cleaned 100-exemplar banks (`ex100_vocab1`, k = 2).
+
+**Why change the decision rule.** `rejections.csv` (option `rejections: per_class_d`) records which checks reject each crop. At 70 classes:
+- the image top-1 is right for 78% of known crops, but only 52% are accepted;
+- the gap check (δ) is the only failing check for 12% of known crops, and τ for 4%;
+- the distractor bank and text agreement are each the only failing check for ≤ 1% of known crops.
+
+Sweeping δ (0 to 0.1) gains only 2 to 4 points, and only when δ is re-chosen for each list size: the blocked crops overlap with the held-out ones.
+
+**Learned rule (`learned`).** A logistic regression replaces the hard checks. Its inputs, all of which the per-class τ rule already computes, are:
+- the image score above the class's τ_c;
+- the gap to the runner-up;
+- text agreement;
+- the text margin of the image top-1;
+- the raw score;
+- optionally, the score above the distractor bank (`distractors: true`). The chosen version leaves it out; see below.
+
+It is retrained for every list (`learned_training`), from exemplars only, as the robot would have them. Each sampled exemplar of a known class gives two examples:
+- **known-side:** scored with itself left out of its own bank; label 1 if its image top-1 is its class, else 0;
+- **held-out-side:** scored with its class removed from the list; label 0.
+
+The fixed threshold accepts `held_out_rate` of the held-out-side training examples, so no test crop is used to set it. On the robot this costs 5 multiply-adds per crop, plus a refit of a few ms whenever the list changes.
+
+**Final results** (no distractor bank, training held-out rate 3%; mean ± std over 5 seeds):
+
+| Known classes | Correct class | Wrong class | Left unknown | Held-out correctly left unknown |
+|---|---|---|---|---|
+| 10 | 67.9 ± 11.1% | 0.7 ± 0.3% | 31.5 ± 11.4% | 93.1 ± 5.9% |
+| 40 | 49.2 ± 7.6% | 0.7 ± 0.2% | 50.1 ± 7.7% | 96.9 ± 1.7% |
+| 70 | 41.0 ± 2.8% | 0.6 ± 0.2% | 58.4 ± 3.0% | 96.0 ± 2.5% |
+
+**With vs without the distractor bank** (learned rule, 3%). The distractor input adds about 3–4 correct-class points at matched held-out rejection: 70 / 57 / 49% vs 67 / 54 / 46% at ≥ 95%, and 78 / 66 / 61% vs 75 / 62 / 57% at ≥ 90%. The cost is 0.2–0.9 points more wrong answers. At the fixed 3% setting with distractors the results are 72.6 / 53.7 / 45.4% correct, 1.1 / 1.0 / 0.9% wrong and 92.2 / 95.8 / 95.7% held-out left unknown. The distractor bank was dropped to keep the robot setup simple: no generic-object bank to collect or mask.
+
+**Effect of the training held-out rate** (with the distractor input; correct / held-out correctly left unknown, 10 / 40 / 70 classes):
+
+| Rate | 10 | 40 | 70 | Wrong class |
+|---|---|---|---|---|
+| 5% | 76 / 90% | 60 / 94% | 52 / 94% | 1.4–1.9% |
+| **3%** | **73 / 92%** | **54 / 96%** | **45 / 96%** | **0.9–1.1%** |
+| 2% | 68 / 95% | 49 / 97% | 40 / 97% | 0.6–0.9% |
+| 1% | 63 / 96% | 42 / 98% | 32 / 98% | 0.3–0.5% |
+
+3% was chosen to raise held-out rejection above 95% at 40 and 70 classes. At 10 classes the rule has few training examples, so results vary more between lists (± 6 points on held-out).
+
+**Against per-class τ + distractors with fixed thresholds** (`per_class_d`, same banks), at matched held-out rejection:
+
+| Held-out left unknown | Fixed thresholds | Learned rule |
+|---|---|---|
+| ≥ 95% | 67 / 46 / 41% | 70 / 57 / 49% |
+| ≥ 90% | 67 / 58 / 52% | 78 / 66 / 61% |
+
+Wrong-class answers: 0.6–1.8% with fixed thresholds, 0.8–2.9% with the learned rule.
+
+**Tested without gain** (same benchmark):
+
+| Change | Result |
+|---|---|
+| Context padding around the box (`margin` 0.1 / 0.2) | ±1 point at 10%; 0–2 points worse at 20%, with more wrong answers |
+| Mirrored copy of every exemplar in its bank (`mirror_bank`) | 0–2 points |
+| Top-k = 1, 3, 5 instead of 2 | within ±2 points (seed noise) |
+| Retuning δ | see above |
 
 ## Caveats (all runs)
 

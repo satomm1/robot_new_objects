@@ -16,12 +16,23 @@ defaults:
     novelty: null        # skip an exemplar whose max cosine to the bank is >= this
     grow_from_accepts: false   # only LLM-labeled crops become exemplars
   fused: {C: 1.0}
-  methods: [text, image, image_agree, fused]
+  methods: [text, image, image_agree, fused, image_agree_pc, image_agree_d, image_agree_pc_d]
+  distractors:           # generic-object bank from coco_bench.py (not COCO classes); _d methods use it
+    bank: output/coco/distractor_bank.npz
+    mask_text_cos: 0.85  # a distractor name stops counting once a list entry is this close in text
+    mask_mean_cos: 0.8   # ... or its mean crop embedding is this close to an entry's mean exemplar
   grid:
     text: [1.0, 2.5, 0.02]
     tau: [0.0, 0.6, 0.7, 0.75, 0.8, 0.85]
     delta: [0.0, 0.15, 0.005]
     fused: [0.0, 1.0, 0.01]
+    per_class:           # image_agree_pc: tau_c = clip(quantile_q(leave-one-out scores), lo, hi)
+      q: [0.05, 0.1, 0.25, 0.5]
+      lo: [0.6, 0.65, 0.7, 0.75]
+      hi: 0.95
+      fallback_tau: 0.8  # while a bank has < 2 exemplars
+      delta: [0.0, 0.025, 0.05, 0.075, 0.1, 0.125]
+    d_delta: [-0.05, -0.025, 0.0, 0.025, 0.05]   # _d methods: margin over the distractor bank
 
 report:
   max_err: [0.02, 0.05]
